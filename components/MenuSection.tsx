@@ -19,8 +19,8 @@ export default function MenuSection() {
             aria-pressed={filter === f}
             onClick={() => setFilter(f)}
             className={cn(
-              "border px-4 py-2 text-xs uppercase tracking-[0.2em] transition",
-              filter === f ? "border-gold bg-gold text-ink" : "border-cream/20 text-cream/70 hover:border-gold hover:text-gold",
+              "border px-5 py-2.5 text-[11px] uppercase tracking-[0.3em] transition duration-500",
+              filter === f ? "border-gold bg-gold/15 text-gold" : "border-cream/15 text-cream/60 hover:border-gold/60 hover:text-gold",
             )}
           >
             {f === "all" ? "Everything" : dietary[f]}
@@ -28,11 +28,14 @@ export default function MenuSection() {
         ))}
       </div>
 
-      <div className="mt-14 grid gap-12 md:grid-cols-3">
+      <div className="mt-16 grid gap-14 md:grid-cols-3 md:gap-10">
         {menu.map((section) => (
           <div key={section.course}>
-            <h3 className="border-b border-gold/40 pb-3 font-display text-2xl text-gold">{section.course}</h3>
-            <ul className="mt-6 space-y-6">
+            <h3 className="flex items-center gap-4 font-display text-3xl font-light italic text-gold">
+              {section.course}
+              <span aria-hidden className="h-px flex-1 bg-linear-to-r from-gold/50 to-transparent" />
+            </h3>
+            <ul className="mt-8 space-y-7">
               {section.dishes.map((dish) => {
                 const match = filter === "all" || dish.tags?.includes(filter);
                 return (
@@ -42,9 +45,9 @@ export default function MenuSection() {
                     className={cn("transition duration-500", !match && "opacity-20 blur-[1px]")}
                   >
                     <p className="flex items-baseline gap-3 text-cream">
-                      <span>{dish.name}</span>
+                      <span className="font-display text-xl">{dish.name}</span>
                       <span aria-hidden className="flex-1 border-b border-dotted border-cream/20" />
-                      <span className="tabular-nums text-cream/80">
+                      <span className="font-display text-xl tabular-nums text-gold">
                         {currency}
                         {dish.price}
                       </span>

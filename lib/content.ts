@@ -71,10 +71,10 @@ export const experiences = [
     message: "Hello Lumina, I'd like to ask about private dining.",
   },
   {
-    title: "Chef's table",
-    detail: "Six seats at the pass on Friday and Saturday nights. A tasting menu cooked in front of you, course by course.",
-    cta: "Ask about dates",
-    message: "Hello Lumina, I'd like to book the chef's table.",
+    title: "Celebrations",
+    detail: "Anniversaries, birthdays, a question you've been waiting to ask. Tell us the occasion and we'll set the table for it.",
+    cta: "Plan an occasion",
+    message: "Hello Lumina, I'd like to plan a special occasion.",
   },
   {
     title: "Gift vouchers",
@@ -84,9 +84,34 @@ export const experiences = [
   },
 ];
 
+/** The tasting menu served at the chef's table. Sample courses and prices. */
+export const tasting = {
+  seats: 6,
+  nights: "Friday and Saturday",
+  time: "19:00",
+  price: 85,
+  pairing: 55,
+  courses: [
+    { name: "Ember", detail: "wood-fired bread, cultured butter, smoked salt" },
+    { name: "River", detail: "cured Kariba bream, green apple, dill" },
+    { name: "Garden", detail: "coal-roasted beetroot, goat's curd, sorrel" },
+    { name: "Forest", detail: "wild mushrooms, egg yolk, thyme" },
+    { name: "Fire", detail: "aged sirloin, bone marrow, red wine" },
+    { name: "Orchard", detail: "poached pear, burnt honey, crème fraîche" },
+    { name: "Embers", detail: "dark chocolate, sea salt, a last pour" },
+  ],
+};
+
+export const houseNotes = [
+  { label: "Dress", value: "Smart elegant" },
+  { label: "Arrival", value: "Tables are held for 15 minutes" },
+  { label: "Allergies", value: "Tell us when you book" },
+];
+
 export const nav = [
   { href: "#about", label: "About" },
   { href: "#menu", label: "Menu" },
+  { href: "#chefs-table", label: "Chef's Table" },
   { href: "#cellar", label: "Cellar" },
   { href: "#experiences", label: "Experiences" },
   { href: "#visit", label: "Visit" },
