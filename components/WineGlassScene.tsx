@@ -2,79 +2,40 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import {
+  INK,
+  bokehTexture,
+  contactShadowTexture,
+  createCandle,
+  createComposer,
+  createRenderer,
+  glowTexture,
+  isLowPower,
+  woodTexture,
+} from "@/lib/three/realism";
 
-// A glass of red wine: lathe-turned glass with real refraction, slowly
-// turning, tilting a little as the section scrolls past. Decorative only.
+// A glass of red wine on the walnut table, a candle burning beside it and
+// the room out of focus behind. The glass has real wall thickness, so it
+// bends the candlelight and the room through it. Decorative only.
 
 const v = (x: number, y: number) => new THREE.Vector2(x, y);
 
-// Outer profile of the glass, from the centre of the foot up to the rim.
+// One closed profile: up the outside, over a rounded rim, down the inside.
+// Turned on a lathe this gives glass with walls about 2.5 mm thick.
 const GLASS = [
-  v(0, 0), v(0.62, 0), v(0.64, 0.025), v(0.3, 0.05), v(0.07, 0.09), v(0.045, 0.2),
-  v(0.04, 0.95), v(0.07, 1.05), v(0.22, 1.12), v(0.46, 1.3), v(0.62, 1.58),
-  v(0.66, 1.9), v(0.6, 2.25), v(0.53, 2.5),
+  v(0, 0), v(0.6, 0), v(0.625, 0.008), v(0.63, 0.02), v(0.6, 0.032), v(0.3, 0.05),
+  v(0.1, 0.085), v(0.05, 0.16), v(0.042, 0.5), v(0.04, 0.9), v(0.055, 1.0), v(0.12, 1.07),
+  v(0.3, 1.16), v(0.5, 1.33), v(0.63, 1.6), v(0.665, 1.92), v(0.615, 2.26), v(0.545, 2.52),
+  v(0.538, 2.535), v(0.528, 2.53), // rim
+  v(0.533, 2.5), v(0.6, 2.25), v(0.648, 1.92), v(0.612, 1.6), v(0.483, 1.34),
+  v(0.29, 1.18), v(0.11, 1.115), v(0, 1.105),
 ];
 
-// The wine inside the bowl, closed off flat at the surface.
-const WINE = [v(0, 1.11), v(0.2, 1.14), v(0.43, 1.31), v(0.58, 1.56), v(0.615, 1.7), v(0, 1.7)];
-
-/**
- * A dark room lit by a few warm softboxes. Glass reflects its surroundings,
- * so a dark room keeps it clear and the panels become crisp highlights.
- */
-function candleRoom() {
-  const room = new THREE.Scene();
-  const geos: THREE.BufferGeometry[] = [];
-  const mats: THREE.Material[] = [];
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, place: (m: THREE.Mesh) => void) => {
-    geos.push(geo);
-    mats.push(mat);
-    const m = new THREE.Mesh(geo, mat);
-    place(m);
-    room.add(m);
-  };
-  add(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial({ color: 0x080605, side: THREE.BackSide }), () => {});
-  const panel = (color: number, w: number, h: number, pos: [number, number, number]) =>
-    add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }), (m) => {
-      m.position.set(...pos);
-      m.lookAt(0, 1.2, 0);
-    });
-  panel(0xffc27a, 1.2, 7, [-5, 2, 3]); // tall warm strip, left
-  panel(0xffe2b8, 1.8, 3.5, [5, 3, 2]); // key softbox, right
-  panel(0xff9a40, 6, 0.6, [0, 7, -4]); // low glow from above and behind
-  return { room, dispose: () => [...geos, ...mats].forEach((d) => d.dispose()) };
-}
-
-/** Page-coloured backdrop with a warm glow, for the glass to refract. */
-function backdropTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#0f0d0b";
-  g.fillRect(0, 0, 512, 512);
-  // Only the middle third of the plane is in view, so the glow stays small.
-  const grad = g.createRadialGradient(256, 240, 0, 256, 250, 95);
-  grad.addColorStop(0, "rgba(201,162,92,0.32)");
-  grad.addColorStop(0.5, "rgba(201,162,92,0.08)");
-  grad.addColorStop(1, "rgba(15,13,11,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 512, 512);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function shadowTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d")!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, "rgba(0,0,0,0.75)");
-  grad.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
-}
+// The wine fills the bowl to 1.62, curving up where it meets the glass.
+const WINE = [
+  v(0, 1.11), v(0.105, 1.12), v(0.285, 1.185), v(0.478, 1.345), v(0.6, 1.58),
+  v(0.607, 1.625), v(0.6, 1.627), v(0.58, 1.62), v(0.3, 1.617), v(0, 1.617),
+];
 
 export default function WineGlassScene() {
   const mount = useRef<HTMLDivElement>(null);
@@ -83,96 +44,143 @@ export default function WineGlassScene() {
     const el = mount.current;
     if (!el) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const low = isLowPower();
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-    } catch {
-      return;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const renderer = createRenderer(!low);
+    if (!renderer) return;
+    const pixelRatio = Math.min(window.devicePixelRatio, low ? 1.25 : 2);
+    renderer.setPixelRatio(pixelRatio);
     renderer.toneMappingExposure = 1.1;
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = candleRoom();
-    const envMap = pmrem.fromScene(room.room, 0.02).texture;
-    scene.environment = envMap;
-    scene.environmentIntensity = 1.4;
+    scene.background = new THREE.Color(INK);
+    const disposables: { dispose(): void }[] = [];
+    const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
 
-    // Transmission refracts what is behind the glass, so the scene needs a
-    // real backdrop: the page colour, with a warm glow behind the bowl.
-    scene.background = new THREE.Color(0x0f0d0b);
-    const backdropTex = backdropTexture();
-    const backdropMat = new THREE.MeshBasicMaterial({ map: backdropTex, toneMapped: false });
-    const backdropGeo = new THREE.PlaneGeometry(16, 16);
-    const backdrop = new THREE.Mesh(backdropGeo, backdropMat);
-    backdrop.position.set(0, 1.4, -4);
+    // Reflections: a dark room with a few warm softboxes, so the glass
+    // shows crisp highlights instead of a milky sheen.
+    const pmrem = track(new THREE.PMREMGenerator(renderer));
+    const room = new THREE.Scene();
+    room.add(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial({ color: 0x070504, side: THREE.BackSide })));
+    const softbox = (color: THREE.Color, w: number, h: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+      m.position.set(x, y, z);
+      m.lookAt(0, 1.3, 0);
+      room.add(m);
+    };
+    softbox(new THREE.Color(3, 1.6, 0.7), 0.8, 6, -5, 2.5, 2.5);
+    softbox(new THREE.Color(2.4, 1.5, 0.9), 1.6, 3, 5, 3, 2);
+    softbox(new THREE.Color(1.4, 0.6, 0.2), 6, 0.5, 0, 7, -4);
+    const envMap = track(pmrem.fromScene(room, 0.02).texture);
+    room.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
+    scene.environment = envMap;
+
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 60);
+
+    // Table and room.
+    const wood = track(woodTexture(21));
+    wood.repeat.set(2, 2);
+    const table = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(24, 24)),
+      track(new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.5, clearcoat: 0.85, clearcoatRoughness: 0.1 })),
+    );
+    table.rotation.x = -Math.PI / 2;
+    table.receiveShadow = !low;
+    scene.add(table);
+
+    const bokeh = track(bokehTexture(29, 40));
+    const backdrop = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(30, 15)),
+      track(new THREE.MeshBasicMaterial({ map: bokeh, toneMapped: false })),
+    );
+    backdrop.position.set(0, 4.5, -10);
     scene.add(backdrop);
 
-    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-    camera.position.set(0, 1.55, 6.2);
-    camera.lookAt(0, 1.25, 0);
+    // A candle burning just behind and beside the glass.
+    const glow = track(glowTexture());
+    const candle = createCandle({ height: 1.05, radius: 0.27, seed: 42, shadows: !low, glowTex: glow });
+    candle.group.position.set(1.7, 0, -0.95);
+    scene.add(candle.group);
 
-    // Warm key light from the side, like a candle just out of frame.
-    const key = new THREE.PointLight(0xffb060, 14, 12, 1.6);
-    key.position.set(2.2, 2.6, 1.8);
+    // Glass: clear crystal with real thickness and the faintest green tint
+    // where it is thickest, as in real glass.
+    const glassMat = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        metalness: 0,
+        roughness: 0,
+        transmission: 1,
+        thickness: 0.06,
+        ior: 1.52,
+        attenuationColor: new THREE.Color(0xeef6ee),
+        attenuationDistance: 1.5,
+        specularIntensity: 1,
+        envMapIntensity: 1.2,
+        clearcoat: 1,
+        clearcoatRoughness: 0,
+      }),
+    );
+    const glass = new THREE.Mesh(track(new THREE.LatheGeometry(GLASS, 128)), glassMat);
+
+    // Wine: very dark in depth, ruby at the edges where light gets in.
+    // Three.js refracts only solid objects through glass, so the wine is
+    // solid and its ruby edge comes from a fresnel glow in the material.
+    const wineMat = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x2a0207,
+        roughness: 0.03,
+        clearcoat: 1,
+        clearcoatRoughness: 0.02,
+        envMapIntensity: 1.3,
+      }),
+    );
+    wineMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+         float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.2);
+         totalEmissiveRadiance += vec3(0.36, 0.01, 0.04) * edge;`,
+      );
+    };
+    const wine = new THREE.Mesh(track(new THREE.LatheGeometry(WINE, 128)), wineMat);
+
+    const glassGroup = new THREE.Group();
+    glassGroup.add(wine, glass);
+    scene.add(glassGroup);
+
+    // Soft contact shadows under the glass and the candle.
+    const shadowTex = track(contactShadowTexture());
+    const shadowMat = track(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.85 }));
+    const shadowGeo = track(new THREE.PlaneGeometry(1, 1));
+    for (const [x, z, s] of [
+      [0, 0, 1.7],
+      [1.7, -0.95, 0.9],
+    ]) {
+      const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(x, 0.002, z);
+      shadow.scale.setScalar(s);
+      scene.add(shadow);
+    }
+
+    // A warm key light from the front left, like another candle out of frame.
+    const key = new THREE.PointLight(0xffa860, 6, 10, 1.8);
+    key.position.set(-1.8, 1.8, 2.2);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffd9a0, 1.2);
-    rim.position.set(-3, 3, -2);
-    scene.add(rim);
 
-    const glassGeo = new THREE.LatheGeometry(GLASS, 96);
-    // Clear crystal: fully transmissive, only the outer surface, so it stays
-    // clear against the dark room and catches light on its edges.
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      metalness: 0,
-      roughness: 0,
-      transmission: 1,
-      thickness: 0.05,
-      ior: 1.5,
-      specularIntensity: 1,
-      clearcoat: 1,
-      clearcoatRoughness: 0,
-    });
-    const wineGeo = new THREE.LatheGeometry(WINE, 96);
-    // The wine is solid on purpose: three.js refracts only solid objects
-    // through glass, so a see-through wine would vanish inside it.
-    const wineMat = new THREE.MeshPhysicalMaterial({
-      color: 0x5c0915,
-      roughness: 0.12,
-      metalness: 0,
-      clearcoat: 1,
-      clearcoatRoughness: 0.05,
-      sheen: 0.4,
-      sheenColor: new THREE.Color(0xb3283a),
-      envMapIntensity: 1.6,
-    });
-
-    const group = new THREE.Group();
-    const wine = new THREE.Mesh(wineGeo, wineMat);
-    const glass = new THREE.Mesh(glassGeo, glassMat);
-    wine.renderOrder = 0;
-    glass.renderOrder = 1;
-    group.add(wine, glass);
-    scene.add(group);
-
-    const shadowTex = shadowTexture();
-    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
-    const shadowGeo = new THREE.PlaneGeometry(2.4, 2.4);
-    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.001;
-    scene.add(shadow);
+    const post = createComposer(renderer, scene, camera, { bloom: 0.6, vignette: 0.6 });
 
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = el;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
+      post.setSize(w, h, pixelRatio);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     };
@@ -184,12 +192,17 @@ export default function WineGlassScene() {
     const step = () => {
       const t = clock.getElapsedTime();
       const rect = el.getBoundingClientRect();
-      // -1 when the section enters from below, +1 as it leaves at the top.
+      // -1 as the section enters from below, +1 as it leaves at the top.
       const progress = Math.max(-1, Math.min(1, 1 - (rect.top + rect.height / 2) / (window.innerHeight / 2)));
-      group.rotation.y = t * 0.35 + progress * 1.2;
-      group.rotation.z = progress * 0.12;
-      key.intensity = 14 * (1 + 0.06 * Math.sin(t * 7) + 0.04 * Math.sin(t * 17));
-      renderer.render(scene, camera);
+      // The camera orbits slowly around the glass as you scroll.
+      const angle = -0.35 + progress * 0.35 + Math.sin(t * 0.15) * 0.05;
+      const dist = 6.4;
+      camera.position.set(Math.sin(angle) * dist, 1.75 - progress * 0.25, Math.cos(angle) * dist);
+      camera.lookAt(0.25, 1.25, -0.2);
+      glassGroup.rotation.y = t * 0.05;
+      candle.update(t, camera);
+      key.intensity = 6 * (1 + 0.05 * Math.sin(t * 6.1) + 0.03 * Math.sin(t * 15.3));
+      post.render(t);
     };
 
     let raf = 0;
@@ -222,8 +235,9 @@ export default function WineGlassScene() {
       io.disconnect();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
-      [glassGeo, glassMat, wineGeo, wineMat, shadowTex, shadowMat, shadowGeo, backdropTex, backdropMat, backdropGeo, envMap, pmrem].forEach((d) => d.dispose());
-      room.dispose();
+      candle.dispose();
+      disposables.forEach((d) => d.dispose());
+      post.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };

@@ -2,33 +2,29 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import {
+  INK,
+  bokehTexture,
+  contactShadowTexture,
+  createCandle,
+  createComposer,
+  createRenderer,
+  glowTexture,
+  isLowPower,
+  woodTexture,
+  type Candle,
+} from "@/lib/three/realism";
 
-// Candles on a dark table: flickering flames that light the scene, rising
-// embers and a camera that drifts with the pointer. Decorative only.
+// Pillar candles burning on a varnished walnut table, the room behind out
+// of focus. Real flames, melted wax, shadows and bloom. Decorative only.
 
-// Kept low and spread wide so the headline in the middle stays readable.
-const CANDLES: { x: number; z: number; h: number }[] = [
-  { x: -3.1, z: -0.6, h: 1.35 },
-  { x: -1.9, z: 0.6, h: 0.75 },
-  { x: -0.3, z: 0.9, h: 0.45 },
-  { x: 1.6, z: 0.5, h: 0.9 },
-  { x: 2.9, z: -0.5, h: 1.2 },
+const CANDLES = [
+  { x: -3.15, z: -0.7, h: 1.45, r: 0.3 },
+  { x: -2.0, z: 0.55, h: 0.8, r: 0.26 },
+  { x: -0.35, z: 1.0, h: 0.5, r: 0.24 },
+  { x: 1.55, z: 0.45, h: 0.95, r: 0.28 },
+  { x: 2.95, z: -0.55, h: 1.25, r: 0.31 },
 ];
-
-function glowTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d")!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, "rgba(255,214,150,1)");
-  grad.addColorStop(0.25, "rgba(255,170,80,0.45)");
-  grad.addColorStop(1, "rgba(255,140,40,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 export default function CandleScene() {
   const mount = useRef<HTMLDivElement>(null);
@@ -37,85 +33,82 @@ export default function CandleScene() {
     const el = mount.current;
     if (!el) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const low = isLowPower();
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-    } catch {
-      return; // No WebGL: the CSS glow behind stays as the fallback.
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.setClearColor(0x000000, 0);
+    const renderer = createRenderer(false);
+    if (!renderer) return; // No WebGL: the CSS glow behind stays as the fallback.
+    const pixelRatio = Math.min(window.devicePixelRatio, low ? 1 : 1.25);
+    renderer.setPixelRatio(pixelRatio);
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x0f0d0b, 7, 16);
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
-    // Looking above the candles places them in the lower part of the hero.
+    scene.background = new THREE.Color(INK);
+    scene.fog = new THREE.Fog(INK, 9, 22);
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 60);
     const lookAt = new THREE.Vector3(0, 2.1, 0);
     let baseZ = 8.5;
     let baseLookY = 2.1;
 
-    scene.add(new THREE.AmbientLight(0xffe2b0, 0.06));
+    scene.add(new THREE.AmbientLight(0xffd9a8, 0.05));
+    // Faint cool fill from the room so shadows aren't pure black.
+    const fill = new THREE.HemisphereLight(0x3a4a66, 0x1a0f08, 0.12);
+    scene.add(fill);
 
     const disposables: { dispose(): void }[] = [];
     const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
 
-    // Table top: dark, slightly glossy so it catches the candlelight.
+    // Varnished walnut table: the flames reflect in the clearcoat.
+    const wood = track(woodTexture());
+    wood.repeat.set(3, 3);
     const table = new THREE.Mesh(
-      track(new THREE.CircleGeometry(9, 64)),
-      track(new THREE.MeshStandardMaterial({ color: 0x241a12, roughness: 0.32, metalness: 0.15 })),
+      track(new THREE.PlaneGeometry(60, 60)),
+      track(
+        new THREE.MeshStandardMaterial({ map: wood, roughness: 0.32, metalness: 0 }),
+      ),
     );
     table.rotation.x = -Math.PI / 2;
     scene.add(table);
 
-    const wax = track(new THREE.MeshStandardMaterial({ color: 0xf1e6d2, roughness: 0.55, emissive: 0x2a1a08 }));
-    const wickMat = track(new THREE.MeshBasicMaterial({ color: 0x1a1410 }));
-    const flameMat = track(new THREE.MeshBasicMaterial({ color: 0xffd08a }));
-    const glowTex = track(glowTexture());
-    const flameGeo = track(new THREE.SphereGeometry(0.075, 16, 16));
-    const wickGeo = track(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 6));
+    // The restaurant behind, out of focus.
+    const bokeh = track(bokehTexture(11, 46));
+    const backdrop = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(44, 22)),
+      track(new THREE.MeshBasicMaterial({ map: bokeh, fog: false, toneMapped: false })),
+    );
+    backdrop.position.set(0, 6, -16);
+    scene.add(backdrop);
 
-    const flames = CANDLES.map((c, i) => {
-      const body = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.25, c.h, 40)), wax);
-      body.position.set(c.x, c.h / 2, c.z);
-      scene.add(body);
+    const glow = track(glowTexture());
+    const shadowTex = track(contactShadowTexture());
+    const shadowGeo = track(new THREE.PlaneGeometry(1, 1));
+    const shadowMat = track(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
 
-      const wick = new THREE.Mesh(wickGeo, wickMat);
-      wick.position.set(c.x, c.h + 0.05, c.z);
-      scene.add(wick);
-
-      const flame = new THREE.Mesh(flameGeo, flameMat);
-      flame.position.set(c.x, c.h + 0.2, c.z);
-      flame.scale.set(1, 2.4, 1);
-      scene.add(flame);
-
-      const halo = new THREE.Sprite(
-        track(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })),
-      );
-      halo.position.copy(flame.position);
-      halo.scale.setScalar(1.1);
-      scene.add(halo);
-
-      const light = new THREE.PointLight(0xffa24a, 3.2, 7, 1.6);
-      light.position.set(c.x, c.h + 0.35, c.z);
-      scene.add(light);
-
-      return { flame, halo, light, base: flame.position.clone(), phase: i * 1.7 };
+    const candles: Candle[] = CANDLES.map((c, i) => {
+      // Soft contact shadows instead of shadow maps: five shadowed point
+      // lights would cost thirty extra renders a frame.
+      const candle = createCandle({ height: c.h, radius: c.r, seed: i + 1, glowTex: glow });
+      candle.group.position.set(c.x, 0, c.z);
+      candle.group.rotation.y = i * 1.3;
+      scene.add(candle.group);
+      // Soft contact shadow where the candle meets the table.
+      const contact = new THREE.Mesh(shadowGeo, shadowMat);
+      contact.rotation.x = -Math.PI / 2;
+      contact.position.set(c.x, 0.002, c.z);
+      contact.scale.setScalar(c.r * 3.2);
+      scene.add(contact);
+      return candle;
     });
 
-    // Embers drifting up from the flames.
-    const EMBERS = 90;
+    // A few embers lifting off the flames.
+    const EMBERS = low ? 24 : 48;
     const positions = new Float32Array(EMBERS * 3);
     const speeds = new Float32Array(EMBERS);
     const resetEmber = (i: number, anywhere: boolean) => {
       const c = CANDLES[i % CANDLES.length];
-      positions[i * 3] = c.x + (Math.random() - 0.5) * 0.3;
-      positions[i * 3 + 1] = c.h + 0.3 + (anywhere ? Math.random() * 3 : 0);
-      positions[i * 3 + 2] = c.z + (Math.random() - 0.5) * 0.3;
-      speeds[i] = 0.25 + Math.random() * 0.45;
+      positions[i * 3] = c.x + (Math.random() - 0.5) * 0.08;
+      positions[i * 3 + 1] = c.h + 0.45 + (anywhere ? Math.random() * 2.5 : 0);
+      positions[i * 3 + 2] = c.z + (Math.random() - 0.5) * 0.08;
+      speeds[i] = 0.18 + Math.random() * 0.3;
     };
     for (let i = 0; i < EMBERS; i++) resetEmber(i, true);
     const emberGeo = track(new THREE.BufferGeometry());
@@ -124,11 +117,11 @@ export default function CandleScene() {
       emberGeo,
       track(
         new THREE.PointsMaterial({
-          map: glowTex,
-          size: 0.09,
-          color: 0xffb35c,
+          map: glow,
+          size: 0.045,
+          color: new THREE.Color(2.2, 0.9, 0.3),
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.8,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         }),
@@ -136,11 +129,13 @@ export default function CandleScene() {
     );
     scene.add(embers);
 
-    // Sizing: wide screens see the whole row, narrow ones step back.
+    const post = createComposer(renderer, scene, camera, { bloom: low ? 0.55 : 0.7 });
+
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = el;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
+      post.setSize(w, h, pixelRatio);
       camera.aspect = w / h;
       const portrait = w / h < 0.8;
       // Portrait: step back to fit the row and aim higher to sit it at the bottom.
@@ -167,31 +162,24 @@ export default function CandleScene() {
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
 
-      for (const f of flames) {
-        const flicker = 1 + 0.09 * Math.sin(t * 9 + f.phase) + 0.05 * Math.sin(t * 23 + f.phase * 2.3);
-        f.flame.scale.set(1, 2.4 * flicker, 1);
-        f.flame.position.x = f.base.x + 0.015 * Math.sin(t * 3.1 + f.phase);
-        f.halo.position.x = f.flame.position.x;
-        f.halo.scale.setScalar(1.05 * flicker);
-        f.light.intensity = 3.2 * flicker;
-      }
+      for (const c of candles) c.update(t, camera);
 
       for (let i = 0; i < EMBERS; i++) {
         positions[i * 3 + 1] += speeds[i] * dt;
-        positions[i * 3] += Math.sin(t * 1.5 + i) * 0.002;
-        if (positions[i * 3 + 1] > 5) resetEmber(i, false);
+        positions[i * 3] += Math.sin(t * 1.3 + i) * 0.0015;
+        if (positions[i * 3 + 1] > 4.5) resetEmber(i, false);
       }
       emberGeo.attributes.position.needsUpdate = true;
 
       // Scrolling away from the hero eases the camera back and up.
       const scroll = Math.min(window.scrollY / window.innerHeight, 1);
-      camera.position.x += (pointer.x * 1.2 - camera.position.x) * 0.03;
-      camera.position.y += (2.2 + scroll * 1.5 - pointer.y * 0.6 - camera.position.y) * 0.06;
+      camera.position.x += (pointer.x * 1.1 - camera.position.x) * 0.03;
+      camera.position.y += (2.2 + scroll * 1.5 - pointer.y * 0.5 - camera.position.y) * 0.06;
       camera.position.z += (baseZ + scroll * 3 - camera.position.z) * 0.06;
       lookAt.y = baseLookY + scroll * 0.8;
       camera.lookAt(lookAt);
 
-      renderer.render(scene, camera);
+      post.render(t);
     };
 
     // Only animate while the hero is on screen and the tab is visible.
@@ -230,7 +218,9 @@ export default function CandleScene() {
       ro.disconnect();
       window.removeEventListener("pointermove", onPointer);
       document.removeEventListener("visibilitychange", onVisibility);
+      candles.forEach((c) => c.dispose());
       disposables.forEach((d) => d.dispose());
+      post.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
