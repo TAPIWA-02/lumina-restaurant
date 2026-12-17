@@ -55,6 +55,8 @@ export default function CandleScene() {
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
     // Looking above the candles places them in the lower part of the hero.
     const lookAt = new THREE.Vector3(0, 2.1, 0);
+    let baseZ = 8.5;
+    let baseLookY = 2.1;
 
     scene.add(new THREE.AmbientLight(0xffe2b0, 0.06));
 
@@ -142,8 +144,10 @@ export default function CandleScene() {
       camera.aspect = w / h;
       const portrait = w / h < 0.8;
       // Portrait: step back to fit the row and aim higher to sit it at the bottom.
-      lookAt.y = portrait ? 4.1 : 2.1;
-      camera.position.set(0, 2.2, portrait ? 15 : 8.5);
+      baseLookY = portrait ? 4.1 : 2.1;
+      baseZ = portrait ? 15 : 8.5;
+      lookAt.y = baseLookY;
+      camera.position.set(0, 2.2, baseZ);
       camera.updateProjectionMatrix();
       camera.lookAt(lookAt);
     };
@@ -179,8 +183,12 @@ export default function CandleScene() {
       }
       emberGeo.attributes.position.needsUpdate = true;
 
+      // Scrolling away from the hero eases the camera back and up.
+      const scroll = Math.min(window.scrollY / window.innerHeight, 1);
       camera.position.x += (pointer.x * 1.2 - camera.position.x) * 0.03;
-      camera.position.y += (2.2 - pointer.y * 0.6 - camera.position.y) * 0.03;
+      camera.position.y += (2.2 + scroll * 1.5 - pointer.y * 0.6 - camera.position.y) * 0.06;
+      camera.position.z += (baseZ + scroll * 3 - camera.position.z) * 0.06;
+      lookAt.y = baseLookY + scroll * 0.8;
       camera.lookAt(lookAt);
 
       renderer.render(scene, camera);

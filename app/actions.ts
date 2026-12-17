@@ -1,7 +1,15 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
-import { BOOKING_WINDOW_DAYS, MAX_GUESTS, isClosedOn, slotsFor } from "@/lib/booking";
+import {
+  BOOKING_WINDOW_DAYS,
+  MAX_GUESTS,
+  isClosedOn,
+  isValidDate,
+  restaurantDatePlus,
+  restaurantNow,
+  slotsFor,
+} from "@/lib/booking";
 import { contact } from "@/lib/content";
 
 type Field = "name" | "email" | "phone" | "date" | "time" | "guests" | "notes";
@@ -18,9 +26,6 @@ export type ReservationState = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^[+()\d\s-]{7,20}$/;
-const DAY = 24 * 60 * 60 * 1000;
-
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 function getSupabase() {
   const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -81,13 +86,15 @@ export async function createReservation(
   if (!EMAIL.test(values.email) || values.email.length > 254) errors.email = "Please enter a valid email address.";
   if (values.phone && !PHONE.test(values.phone)) errors.phone = "Please enter a valid phone number, or leave it blank.";
 
-  // The server runs in UTC: allow one day of slack for guests west of UTC.
-  if (!slotsFor(values.date).length && !isClosedOn(values.date)) errors.date = "Please choose a date.";
-  else if (values.date < isoDay(Date.now() - DAY)) errors.date = "Please choose today or a later date.";
-  else if (values.date > isoDay(Date.now() + BOOKING_WINDOW_DAYS * DAY))
+  // Dates follow the restaurant's clock (Harare), wherever the guest is.
+  const slots = slotsFor(values.date);
+  if (!isValidDate(values.date)) errors.date = "Please choose a date.";
+  else if (values.date < restaurantNow().date) errors.date = "Please choose today or a later date.";
+  else if (values.date > restaurantDatePlus(BOOKING_WINDOW_DAYS))
     errors.date = `We take bookings up to ${BOOKING_WINDOW_DAYS} days ahead.`;
   else if (isClosedOn(values.date)) errors.date = "We're closed that day. Please choose another date.";
-  else if (!slotsFor(values.date).includes(values.time)) errors.time = "Please choose a time.";
+  else if (!slots.length) errors.date = "There are no times left that day. Please choose another date.";
+  else if (!slots.includes(values.time)) errors.time = "Please choose a time.";
 
   if (!Number.isInteger(guests) || guests < 1 || guests > MAX_GUESTS)
     errors.guests = `We seat 1 to ${MAX_GUESTS} guests online.`;

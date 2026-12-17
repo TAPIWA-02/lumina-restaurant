@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createReservation, type ReservationState } from "@/app/actions";
-import { BOOKING_WINDOW_DAYS, MAX_GUESTS, isClosedOn, slotsFor } from "@/lib/booking";
+import { BOOKING_WINDOW_DAYS, MAX_GUESTS, isClosedOn, restaurantDatePlus, restaurantNow, slotsFor } from "@/lib/booking";
 import { cn } from "@/lib/utils";
 
 const initialState: ReservationState = { status: "idle", message: "", key: 0 };
@@ -41,13 +41,6 @@ function Field({
   );
 }
 
-function localIsoDate(offsetDays = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 10);
-}
-
 /** Remounted after every submission (see `key`), so defaults are fresh. */
 function Fields({ state, pending }: { state: ReservationState; pending: boolean }) {
   const v = state.values ?? {};
@@ -56,11 +49,11 @@ function Fields({ state, pending }: { state: ReservationState; pending: boolean 
   const dateRef = useRef<HTMLInputElement>(null);
   const formTop = useRef<HTMLDivElement>(null);
 
-  // Limit the picker to the booking window, in the guest's local time.
+  // Limit the picker to the booking window, in the restaurant's time zone.
   useEffect(() => {
     if (!dateRef.current) return;
-    dateRef.current.min = localIsoDate();
-    dateRef.current.max = localIsoDate(BOOKING_WINDOW_DAYS);
+    dateRef.current.min = restaurantNow().date;
+    dateRef.current.max = restaurantDatePlus(BOOKING_WINDOW_DAYS);
   }, []);
 
   // After a failed submit, move focus to the first field that needs fixing.
@@ -96,7 +89,7 @@ function Fields({ state, pending }: { state: ReservationState; pending: boolean 
       <Field id="time" label="Time" error={e.time}>
         <select key={date} {...a11y("time")} required disabled={!slots.length} defaultValue={v.time ?? ""}>
           <option value="" disabled>
-            {!date ? "Choose a date first" : closed ? "Closed that day" : "Select a time"}
+            {!date ? "Choose a date first" : closed ? "Closed that day" : slots.length ? "Select a time" : "No times left that day"}
           </option>
           {slots.map((t) => (
             <option key={t} value={t}>
