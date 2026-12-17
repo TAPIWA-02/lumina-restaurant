@@ -5,14 +5,46 @@
   --color-cream: #f3ece0;
   --color-gold: #c9a25c;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-cormorant),ui-serif, Georgia, serif;
+  --font-display: var(--font-cormorant), ui-serif, Georgia, serif;
 }
 
 html {
   background: var(--color-ink);
+  scroll-behavior: smooth;
 }
 
 ::selection {
   background: var(--color-gold);
   color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+/* Warm candlelight glow behind the hero, gently flickering. */
+.glow {
+  background: radial-gradient(ellipse at center, rgb(201 162 92 / 0.22), transparent 60%);
+  animation: flicker 6s ease-in-out infinite;
+}
+
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  45% { opacity: 0.85; }
+  60% { opacity: 0.95; }
+}
+
+.fade-up {
+  animation: fade-up 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .glow, .fade-up { animation: none; }
 }
